@@ -1,0 +1,11 @@
+# メールアドレスやシークレットキーが入る設定ファイル
+公開用/inc/contact-config.php
+
+# 元素材（容量が大きいもの・ライセンス素材の原本）
+*.psd
+*.xd
+*.jpg
+*.jpeg
+
+.DS_Store
+.claude/
