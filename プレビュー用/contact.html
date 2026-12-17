@@ -44,6 +44,7 @@
   <div class="wrap contact">
     <form class="form" id="contact-form" method="post" action="#" onsubmit="alert(`プレビューでは送信できません`);return false">
             <noscript><p class="alert">送信にはJavaScriptが必要です。有効にできない場合は、お電話でお問い合わせください。</p></noscript>
+      <label><span>会社名</span><input type="text" name="company" id="f-company" value="" autocomplete="organization" maxlength="100"></label>
       <div class="two">
         <label><span>お名前<em>必須</em></span><input type="text" name="name" id="f-name" value="" autocomplete="name" maxlength="100" required></label>
         <label><span>ふりがな<em>必須</em></span><input type="text" name="kana" id="f-kana" value="" maxlength="100" required></label>
@@ -55,7 +56,7 @@
       <label><span>ご相談内容<em>必須</em></span><textarea name="msg" id="f-msg" rows="7" maxlength="5000" required></textarea></label>
       <!-- ボット対策用の隠し項目（人には見えません） -->
       <div class="trap" aria-hidden="true"><label>この欄は入力しないでください<input type="text" name="extra_memo" tabindex="-1" autocomplete="off"></label></div>
-      <input type="hidden" name="token" value="c058b279fd37f16f4b3d3167ce83c001">
+      <input type="hidden" name="token" value="8e54cb9c3023021f0be81fb9fbcc4c51">
       <input type="hidden" name="js" value="">
       <input type="hidden" name="mode" value="confirm">
             <button class="btn btn-gold" type="submit">入力内容を確認する</button>

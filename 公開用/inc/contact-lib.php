@@ -14,7 +14,7 @@ function cf_input($key, $multiline = false) {
 // 入力内容のチェック
 function cf_validate($v, $cfg) {
   $e = [];
-  $limits = ['name' => 100, 'kana' => 100, 'mail' => 200, 'tel' => 30, 'zip' => 10, 'addr' => 200, 'msg' => 5000];
+  $limits = ['company' => 100, 'name' => 100, 'kana' => 100, 'mail' => 200, 'tel' => 30, 'zip' => 10, 'addr' => 200, 'msg' => 5000];
   foreach ($limits as $k => $n) if (mb_strlen($v[$k], 'UTF-8') > $n) $e[$k] = $n . '文字以内で入力してください。';
   if ($v['name'] === '') $e['name'] = 'お名前を入力してください。';
   if ($v['kana'] === '') $e['kana'] = 'ふりがなを入力してください。';
@@ -72,16 +72,80 @@ function cf_rate_ok($cfg) {
   return $ok;
 }
 
-function cf_send($v, $cfg) {
-  if (!filter_var($cfg['to'], FILTER_VALIDATE_EMAIL) || !filter_var($cfg['from'], FILTER_VALIDATE_EMAIL)) {
-    error_log('お問い合わせフォーム：contact-config.php の to / from が未設定です');
-    return false;
-  }
-  mb_language('uni');
-  mb_internal_encoding('UTF-8');
-  $body = "ホームページからお問い合わせがありました。\n\n"
-    . "お名前：{$v['name']}\nふりがな：{$v['kana']}\nメールアドレス：{$v['mail']}\n電話番号：{$v['tel']}\n"
+// 送信するメール本文
+function cf_body($v) {
+  return "ホームページからお問い合わせがありました。\n\n"
+    . "会社名：{$v['company']}\nお名前：{$v['name']}\nふりがな：{$v['kana']}\nメールアドレス：{$v['mail']}\n電話番号：{$v['tel']}\n"
     . "郵便番号：{$v['zip']}\nご住所：{$v['addr']}\n\nご相談内容：\n{$v['msg']}\n\n"
     . "----\n送信日時：" . date('Y-m-d H:i:s') . "\nIPアドレス：{$_SERVER['REMOTE_ADDR']}\n";
-  return mb_send_mail($cfg['to'], 'ホームページからのお問い合わせ', $body, "From: {$cfg['from']}\r\nReply-To: {$v['mail']}");
+}
+
+function cf_send($v, $cfg) {
+  if (!filter_var($cfg['to'], FILTER_VALIDATE_EMAIL) || !filter_var($cfg['from'], FILTER_VALIDATE_EMAIL)) {
+    error_log('お問い合わせフォーム：contact-config.php がないか、to / from が未設定です');
+    return false;
+  }
+  $subject = ($v['company'] !== '' ? "【{$v['company']}】" : '') . 'ホームページからのお問い合わせ';
+  $subject = mb_strimwidth($subject, 0, 120, '…', 'UTF-8');
+  if (!empty($cfg['smtp_host'])) return cf_smtp($cfg, $v['mail'], $subject, cf_body($v));
+
+  // サーバー標準のメール送信（SMTP未設定のとき）
+  mb_language('uni');
+  mb_internal_encoding('UTF-8');
+  $ok = mb_send_mail($cfg['to'], $subject, cf_body($v), "From: {$cfg['from']}\r\nReply-To: {$v['mail']}", '-f' . $cfg['from']);
+  if (!$ok) error_log('お問い合わせフォーム：mail() での送信に失敗しました');
+  return $ok;
+}
+
+// SMTPでの送信（XServerなどのメールサーバーにログインして送る）
+function cf_smtp($cfg, $replyTo, $subject, $body) {
+  $host = $cfg['smtp_host'];
+  $port = (int)$cfg['smtp_port'];
+  $secure = $cfg['smtp_secure']; // 'ssl'（465番） / 'tls'（587番） / ''（暗号化なし）
+  $fp = @stream_socket_client(($secure === 'ssl' ? 'ssl://' : 'tcp://') . $host . ':' . $port, $no, $err, 15);
+  if (!$fp) { error_log("お問い合わせフォーム：SMTPに接続できません（{$host}:{$port} {$err}）"); return false; }
+  stream_set_timeout($fp, 15);
+  $read = function () use ($fp) {
+    $res = '';
+    while (($line = fgets($fp, 1024)) !== false) { $res .= $line; if (strlen($line) < 4 || $line[3] === ' ') break; }
+    return $res;
+  };
+  $cmd = function ($line, $expect) use ($fp, $read) {
+    if ($line !== null) fwrite($fp, $line . "\r\n");
+    $res = $read();
+    if (!in_array((int)substr($res, 0, 3), (array)$expect, true)) throw new Exception(trim($res) ?: '応答なし');
+    return $res;
+  };
+  try {
+    $cmd(null, 220);
+    $me = 'localhost';
+    $cmd("EHLO {$me}", 250);
+    if ($secure === 'tls') {
+      $cmd('STARTTLS', 220);
+      if (!stream_socket_enable_crypto($fp, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)) throw new Exception('TLSを開始できません');
+      $cmd("EHLO {$me}", 250);
+    }
+    if ($cfg['smtp_user'] !== '') {
+      $cmd('AUTH LOGIN', 334);
+      $cmd(base64_encode($cfg['smtp_user']), 334);
+      $cmd(base64_encode($cfg['smtp_pass']), 235);
+    }
+    $cmd("MAIL FROM:<{$cfg['from']}>", 250);
+    $cmd("RCPT TO:<{$cfg['to']}>", [250, 251]);
+    $cmd('DATA', 354);
+    $msg = "Date: " . date('r') . "\r\n"
+      . "From: {$cfg['from']}\r\nTo: {$cfg['to']}\r\nReply-To: {$replyTo}\r\n"
+      . "Subject: =?UTF-8?B?" . base64_encode($subject) . "?=\r\n"
+      . "Message-ID: <" . bin2hex(random_bytes(12)) . '@' . substr(strrchr($cfg['from'], '@'), 1) . ">\r\n"
+      . "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+      . chunk_split(base64_encode(str_replace("\n", "\r\n", $body)));
+    $cmd($msg . '.', 250); // base64の本文は「.」で始まる行を含まない
+    $cmd('QUIT', 221);
+    fclose($fp);
+    return true;
+  } catch (Exception $e) {
+    error_log('お問い合わせフォーム：SMTPでの送信に失敗しました（' . $e->getMessage() . '）');
+    @fclose($fp);
+    return false;
+  }
 }

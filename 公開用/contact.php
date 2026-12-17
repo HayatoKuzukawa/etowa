@@ -7,7 +7,7 @@ date_default_timezone_set('Asia/Tokyo');
 ini_set('session.use_strict_mode', '1');
 session_start(['cookie_httponly' => true, 'cookie_samesite' => 'Lax', 'cookie_secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off']);
 
-$keys  = ['name', 'kana', 'mail', 'tel', 'zip', 'addr', 'msg'];
+$keys  = ['company', 'name', 'kana', 'mail', 'tel', 'zip', 'addr', 'msg'];
 $v     = array_fill_keys($keys, '');
 $errs  = [];
 $alert = '';
@@ -83,7 +83,7 @@ $heads = [
 <?php elseif ($step === 'confirm'): ?>
     <form class="form" method="post" action="contact.php">
       <dl class="confirm">
-        <?php foreach (['name' => 'お名前', 'kana' => 'ふりがな', 'mail' => 'メールアドレス', 'tel' => '電話番号', 'zip' => '郵便番号', 'addr' => 'ご住所', 'msg' => 'ご相談内容'] as $k => $label): ?>
+        <?php foreach (['company' => '会社名', 'name' => 'お名前', 'kana' => 'ふりがな', 'mail' => 'メールアドレス', 'tel' => '電話番号', 'zip' => '郵便番号', 'addr' => 'ご住所', 'msg' => 'ご相談内容'] as $k => $label): ?>
         <div><dt><?= $label ?></dt><dd><?= $v[$k] === '' ? '（未入力）' : nl2br(h($v[$k])) ?></dd></div>
         <?php endforeach; ?>
       </dl>
@@ -97,6 +97,7 @@ $heads = [
     <form class="form" id="contact-form" method="post" action="contact.php">
       <?php if ($alert): ?><p class="alert" role="alert"><?= h($alert) ?></p><?php endif; ?>
       <noscript><p class="alert">送信にはJavaScriptが必要です。有効にできない場合は、お電話でお問い合わせください。</p></noscript>
+      <label><span>会社名</span><input type="text" <?= cf_attr('company') ?> autocomplete="organization" maxlength="100"><?php cf_err('company') ?></label>
       <div class="two">
         <label><span>お名前<em>必須</em></span><input type="text" <?= cf_attr('name') ?> autocomplete="name" maxlength="100" required><?php cf_err('name') ?></label>
         <label><span>ふりがな<em>必須</em></span><input type="text" <?= cf_attr('kana') ?> maxlength="100" required><?php cf_err('kana') ?></label>
